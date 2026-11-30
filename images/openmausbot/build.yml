@@ -1,0 +1,13 @@
+x-upstream: milind-soni/OpenMausBot
+x-ghcr-image: ghcr.io/milind-soni/openmausbot
+
+services:
+  image:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/openmausbot:${VERSION:-check}
+    build:
+      context: ${UPSTREAM_CONTEXT:?Set absolute UPSTREAM_CONTEXT}
+      dockerfile: Dockerfile
+      target: server
+      platforms:
+        - linux/amd64
+        - linux/arm64

@@ -1,0 +1,12 @@
+x-upstream: elie222/rakazo
+x-ghcr-image: ghcr.io/elie222/rakazo/app
+
+services:
+  image:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/rakazo-app:${VERSION:-check}
+    build:
+      context: ${UPSTREAM_CONTEXT:?Set absolute UPSTREAM_CONTEXT}
+      dockerfile: infra/compose/Dockerfile
+      platforms:
+        - linux/amd64
+        - linux/arm64

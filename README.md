@@ -22,6 +22,10 @@ python3 build.py
 You can also run non-interactively if needed:
 ```bash
 python3 build.py deeptutor --tag 1.7.4 --yes
+# Create Docker Hub repo (if missing) & push docker.md description only:
+python3 build.py openmausbot --desc-only
+# Push descriptions for all projects:
+python3 build.py all --desc-only
 ```
 
 ## Supported Images
@@ -33,6 +37,9 @@ python3 build.py deeptutor --tag 1.7.4 --yes
 | `nanomuse` | `${DOCKERHUB_USERNAME}/nanomuse` | [nano-muse/nanoMuse](https://github.com/nano-muse/nanoMuse) | [docker.md](images/nanomuse/docker.md) |
 | `nanomuse-cloud` | `${DOCKERHUB_USERNAME}/nanomuse-cloud` | [nano-muse/nanoMuse](https://github.com/nano-muse/nanoMuse) | [docker.md](images/nanomuse-cloud/docker.md) |
 | `cgit` | `${DOCKERHUB_USERNAME}/cgit` | [git.zx2c4.com/cgit](https://git.zx2c4.com/cgit) | [docker.md](images/cgit/docker.md) |
+| `openmausbot` | `${DOCKERHUB_USERNAME}/openmausbot` | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) | [docker.md](images/openmausbot/docker.md) |
+| `rakazo-app` | `${DOCKERHUB_USERNAME}/rakazo-app` | [elie222/rakazo](https://github.com/elie222/rakazo) | [docker.md](images/rakazo-app/docker.md) |
+| `rakazo-computer` | `${DOCKERHUB_USERNAME}/rakazo-computer` | [elie222/rakazo](https://github.com/elie222/rakazo) | [docker.md](images/rakazo-computer/docker.md) |
 | `hermes-webui` | `${DOCKERHUB_USERNAME}/hermes-webui` | [nesquena/hermes-webui](https://github.com/nesquena/hermes-webui) | [docker.md](images/hermes-webui/docker.md) |
 | `deer-flow-gateway` | `${DOCKERHUB_USERNAME}/deer-flow-gateway` | [bytedance/deer-flow](https://github.com/bytedance/deer-flow) | [docker.md](images/deer-flow-gateway/docker.md) |
 | `deer-flow-frontend` | `${DOCKERHUB_USERNAME}/deer-flow-frontend` | [bytedance/deer-flow](https://github.com/bytedance/deer-flow) | [docker.md](images/deer-flow-frontend/docker.md) |

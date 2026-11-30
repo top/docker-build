@@ -17,6 +17,7 @@ Features:
 """
 
 import argparse
+import getpass
 import glob
 import json
 import os
@@ -149,6 +150,14 @@ def load_env_file():
     return env_vars
 
 
+def _save_env_var(key, value):
+    """Append a key=value entry to .env."""
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    with open(env_path, "a", encoding="utf-8") as f:
+        f.write(f"\n{key}={value}\n")
+    log_success(f"Saved {key} to .env")
+
+
 def get_dockerhub_username():
     """Get Docker Hub username from environment, .env, or prompt."""
     username = os.environ.get("DOCKERHUB_USERNAME")
@@ -166,12 +175,117 @@ def get_dockerhub_username():
 
     save_env = safe_input(f"Save DOCKERHUB_USERNAME={username} to .env? [Y/n]: ").strip().lower()
     if save_env in ("", "y", "yes"):
-        env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-        with open(env_path, "a", encoding="utf-8") as f:
-            f.write(f"\nDOCKERHUB_USERNAME={username}\n")
-        log_success(f"Saved DOCKERHUB_USERNAME={username} to .env")
+        _save_env_var("DOCKERHUB_USERNAME", username)
 
     return username
+
+
+def get_dockerhub_token(prompt_if_missing=False):
+    """Get Docker Hub token/password from environment, .env, or optional prompt."""
+    token = os.environ.get("DOCKERHUB_DESCRIPTION_TOKEN") or os.environ.get("DOCKERHUB_TOKEN")
+    if token:
+        return token
+
+    env_vars = load_env_file()
+    token = env_vars.get("DOCKERHUB_DESCRIPTION_TOKEN") or env_vars.get("DOCKERHUB_TOKEN")
+    if token:
+        return token
+
+    if not prompt_if_missing:
+        return None
+
+    print(f"{Colors.YELLOW}[?] DOCKERHUB_TOKEN not set (required to auto-create repos / push descriptions).{Colors.RESET}")
+    token = getpass.getpass("Enter Docker Hub Token (PAT) or Password: ").strip()
+    if not token:
+        return None
+
+    save_env = safe_input("Save DOCKERHUB_TOKEN to .env for future runs? [Y/n]: ").strip().lower()
+    if save_env in ("", "y", "yes"):
+        _save_env_var("DOCKERHUB_TOKEN", token)
+
+    return token
+
+
+def _dockerhub_request(url, method="GET", payload=None, jwt=None):
+    """Helper for Docker Hub v2 JSON API requests."""
+    headers = {"User-Agent": "Docker-Build-Wizard/1.0", "Content-Type": "application/json"}
+    if jwt:
+        headers["Authorization"] = f"Bearer {jwt}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        body = resp.read().decode("utf-8")
+        return resp.status, (json.loads(body) if body else {})
+
+
+def _read_project_readme(project):
+    """Read images/<project>/docker.md and extract a short <=100 char summary + full markdown."""
+    readme_path = os.path.join(os.path.dirname(project["config_path"]), "docker.md")
+    if not os.path.exists(readme_path):
+        return "", ""
+    with open(readme_path, "r", encoding="utf-8") as f:
+        full_md = f.read()
+    short_desc = ""
+    for line in full_md.splitlines():
+        s = line.strip()
+        if s and not s.startswith("#") and not s.startswith("```"):
+            short_desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)[:100]
+            break
+    return short_desc, full_md
+
+
+def ensure_repo_and_sync_description(username, token, project, sync_desc=True):
+    """
+    Ensure <username>/<repo_name> exists on Docker Hub (creating it as public if 404),
+    and optionally update its full_description from docker.md.
+    """
+    repo_name = project["repo_name"]
+    _, jwt_resp = _dockerhub_request(
+        "https://hub.docker.com/v2/users/login",
+        method="POST",
+        payload={"username": username, "password": token},
+    )
+    jwt = jwt_resp.get("token")
+    if not jwt:
+        raise RuntimeError("Docker Hub API login succeeded without returning a JWT token.")
+
+    short_desc, full_md = _read_project_readme(project)
+    repo_url = f"https://hub.docker.com/v2/repositories/{username}/{repo_name}/"
+
+    repo_exists = False
+    try:
+        _dockerhub_request(repo_url, method="GET", jwt=jwt)
+        repo_exists = True
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise RuntimeError(f"Failed to check {username}/{repo_name} (HTTP {e.code}): {e.read().decode('utf-8', 'ignore')}")
+
+    if not repo_exists:
+        log_info(f"Repository '{username}/{repo_name}' not found on Docker Hub; creating public repository...")
+        create_payload = {
+            "namespace": username,
+            "name": repo_name,
+            "is_private": False,
+            "description": short_desc,
+        }
+        if full_md:
+            create_payload["full_description"] = full_md
+        try:
+            _dockerhub_request("https://hub.docker.com/v2/repositories/", method="POST", payload=create_payload, jwt=jwt)
+            log_success(f"Created Docker Hub repository '{username}/{repo_name}'" + (" with docker.md description." if full_md else "."))
+            return
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Failed to create '{username}/{repo_name}' (HTTP {e.code}): {e.read().decode('utf-8', 'ignore')}")
+
+    if sync_desc:
+        if not full_md:
+            log_warn(f"No docker.md found for {project['project_id']}; skipping description update.")
+            return
+        try:
+            _dockerhub_request(repo_url, method="PATCH", payload={"full_description": full_md}, jwt=jwt)
+            log_success(f"Updated Docker Hub description for '{username}/{repo_name}' from docker.md.")
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Failed to update description for '{username}/{repo_name}' (HTTP {e.code}): {e.read().decode('utf-8', 'ignore')}")
 
 
 def parse_build_yml(config_path):
@@ -499,6 +613,32 @@ def ensure_buildx_builder(buildx_prefix):
         return None
 
 
+def _prepare_build_context(project, git_tag, tmpdir):
+    """Resolve local or cloned build context and apply project-specific overrides."""
+    if project.get("local_context"):
+        build_context = os.path.dirname(project["config_path"])
+        return build_context, os.path.join(build_context, project["dockerfile"])
+
+    clone_url = f"https://github.com/{project['upstream']}.git"
+    log_info(f"Cloning {clone_url} at {git_tag}...")
+    subprocess.run(["git", "clone", "--depth", "1", "--branch", git_tag, clone_url, tmpdir], check=True)
+
+    build_context = os.path.join(tmpdir, project["context_subpath"]) if project.get("context_subpath") else tmpdir
+    dockerfile_path = os.path.join(build_context, project["dockerfile"])
+
+    custom_dockerfile = os.path.join(os.path.dirname(project["config_path"]), "Dockerfile")
+    if os.path.exists(custom_dockerfile):
+        shutil.copy(custom_dockerfile, dockerfile_path)
+
+    if project["project_id"] == "deer-flow-frontend":
+        env_file = os.path.join(tmpdir, "frontend", ".env.production.local")
+        os.makedirs(os.path.dirname(env_file), exist_ok=True)
+        with open(env_file, "w") as f:
+            f.write("DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://deer-flow-gateway:8001\n")
+
+    return build_context, dockerfile_path
+
+
 def hybrid_assemble_build(buildx_prefix, project, git_tag, version, target_repo, ghcr_ref, existing_platforms, missing_platforms, variant):
     """
     Tier 2: Build ONLY the missing platform natively, then stitch with GHCR.
@@ -508,28 +648,11 @@ def hybrid_assemble_build(buildx_prefix, project, git_tag, version, target_repo,
     log_step(f"[Tier 2: Hybrid Assemble] Missing: {missing_platforms}, Sourcing: {existing_platforms}")
     builder_name = ensure_buildx_builder(buildx_prefix)
 
-    upstream = project["upstream"]
     missing_str = ",".join(missing_platforms)
     temp_single_tag = f"{target_repo}:{version}-temp-{missing_platforms[0].replace('/', '-')}"
 
     with tempfile.TemporaryDirectory(prefix="docker-hybrid-") as tmpdir:
-        clone_url = f"https://github.com/{upstream}.git"
-        log_info(f"Cloning {clone_url} at {git_tag}...")
-        subprocess.run(["git", "clone", "--depth", "1", "--branch", git_tag, clone_url, tmpdir], check=True)
-
-        build_context = os.path.join(tmpdir, project["context_subpath"]) if project.get("context_subpath") else tmpdir
-        dockerfile_path = os.path.join(build_context, project["dockerfile"])
-
-        # Apply project overrides
-        custom_dockerfile = os.path.join(os.path.dirname(project["config_path"]), "Dockerfile")
-        if os.path.exists(custom_dockerfile):
-            shutil.copy(custom_dockerfile, dockerfile_path)
-
-        if project["project_id"] == "deer-flow-frontend":
-            env_file = os.path.join(tmpdir, "frontend", ".env.production.local")
-            os.makedirs(os.path.dirname(env_file), exist_ok=True)
-            with open(env_file, "w") as f:
-                f.write("DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://deer-flow-gateway:8001\n")
+        build_context, dockerfile_path = _prepare_build_context(project, git_tag, tmpdir)
 
         build_cmd = buildx_prefix + [
             "build",
@@ -569,32 +692,12 @@ def full_fallback_build(buildx_prefix, project, git_tag, version, target_repo):
     log_step(f"[Tier 3: Full Build Fallback] Building {project['project_id']} from source")
     builder_name = ensure_buildx_builder(buildx_prefix)
 
-    upstream = project["upstream"]
     platforms_str = ",".join(project["platforms"])
     target_v = f"{target_repo}:{version}"
     target_latest = f"{target_repo}:latest"
 
     with tempfile.TemporaryDirectory(prefix="docker-build-") as tmpdir:
-        if project.get("local_context"):
-            build_context = os.path.dirname(project["config_path"])
-            dockerfile_path = os.path.join(build_context, project["dockerfile"])
-        else:
-            clone_url = f"https://github.com/{upstream}.git"
-            log_info(f"Cloning {clone_url} at {git_tag}...")
-            subprocess.run(["git", "clone", "--depth", "1", "--branch", git_tag, clone_url, tmpdir], check=True)
-
-            build_context = os.path.join(tmpdir, project["context_subpath"]) if project.get("context_subpath") else tmpdir
-            dockerfile_path = os.path.join(build_context, project["dockerfile"])
-
-            custom_dockerfile = os.path.join(os.path.dirname(project["config_path"]), "Dockerfile")
-            if os.path.exists(custom_dockerfile):
-                shutil.copy(custom_dockerfile, dockerfile_path)
-
-            if project["project_id"] == "deer-flow-frontend":
-                env_file = os.path.join(tmpdir, "frontend", ".env.production.local")
-                os.makedirs(os.path.dirname(env_file), exist_ok=True)
-                with open(env_file, "w") as f:
-                    f.write("DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://deer-flow-gateway:8001\n")
+        build_context, dockerfile_path = _prepare_build_context(project, git_tag, tmpdir)
 
         build_cmd = buildx_prefix + [
             "build",
@@ -617,12 +720,20 @@ def full_fallback_build(buildx_prefix, project, git_tag, version, target_repo):
         print(f"  {Colors.GREEN}✔ {target_latest}{Colors.RESET}")
 
 
-def process_project(buildx_prefix, project, dockerhub_user, target_version=None, auto_confirm=False, force=False):
-    """Orchestrate 3-tier build/sync pipeline for a single project."""
+def process_project(buildx_prefix, project, dockerhub_user, target_version=None, auto_confirm=False, force=False, sync_desc=False, desc_only=False):
+    """Orchestrate 3-tier build/sync pipeline (and optional repo creation / description sync) for a single project."""
     project_id = project["project_id"]
     upstream = project["upstream"]
     target_repo = f"{dockerhub_user}/{project['repo_name']}"
     required_platforms = set(project["platforms"])
+
+    if desc_only:
+        log_step(f"Syncing Description: {project_id} -> {target_repo}")
+        token = get_dockerhub_token(prompt_if_missing=not auto_confirm)
+        if not token:
+            raise RuntimeError("DOCKERHUB_TOKEN is required to create repository or push description.")
+        ensure_repo_and_sync_description(dockerhub_user, token, project, sync_desc=True)
+        return
 
     print("\n" + "=" * 65)
     print(f" {Colors.BOLD}Project:{Colors.RESET}      {project_id}")
@@ -661,7 +772,19 @@ def process_project(buildx_prefix, project, dockerhub_user, target_version=None,
     if not force:
         if is_already_published_on_dockerhub(target_repo, version, required_platforms):
             log_success(f"{target_repo}:{version} is already published on Docker Hub with all platforms ({', '.join(required_platforms)}). Skipping!")
+            if sync_desc:
+                token = get_dockerhub_token(prompt_if_missing=not auto_confirm)
+                if token:
+                    ensure_repo_and_sync_description(dockerhub_user, token, project, sync_desc=True)
             return
+
+    # Ensure remote repo exists before pushing if token is available
+    token = get_dockerhub_token(prompt_if_missing=False)
+    if token:
+        try:
+            ensure_repo_and_sync_description(dockerhub_user, token, project, sync_desc=sync_desc)
+        except Exception as e:
+            log_warn(f"Pre-push repo/description check note: {e}")
 
     start_time = time.time()
 
@@ -730,16 +853,34 @@ def interactive_wizard():
             print(f"  [{Colors.CYAN}{idx}{Colors.RESET}] {p['project_id']:<22}{var_hint} (Upstream: {p['upstream']})")
         print("  " + "-" * 55)
         print(f"  [{Colors.YELLOW}A{Colors.RESET}] Build / Sync All Projects")
+        print(f"  [{Colors.BLUE}D{Colors.RESET}] Push Description (docker.md) & Create Repo if Missing")
         print(f"  [{Colors.RED}Q{Colors.RESET}] Quit")
         print("-" * 62)
 
-        choice = safe_input(f"Select a project [1-{len(projects)}/A/Q]: ").strip()
+        choice = safe_input(f"Select a project [1-{len(projects)}/A/D/Q]: ").strip()
         if not choice:
             continue
 
         if choice.upper() == "Q":
             print("Exiting. Bye!")
             break
+
+        if choice.upper() == "D":
+            target = safe_input(f"Enter project number [1-{len(projects)}] or 'A' for all: ").strip()
+            selected = []
+            if target.upper() == "A":
+                selected = projects
+            elif target.isdigit() and 1 <= int(target) <= len(projects):
+                selected = [projects[int(target) - 1]]
+            else:
+                log_warn("Invalid selection.")
+                continue
+            for p in selected:
+                try:
+                    process_project(buildx_prefix, p, dockerhub_user, desc_only=True)
+                except Exception as e:
+                    log_error(f"Error on {p['project_id']}: {e}")
+            continue
 
         if choice.upper() == "A":
             confirm = safe_input("Process ALL projects? [y/N]: ").strip().lower()
@@ -773,13 +914,18 @@ def main():
     parser.add_argument("--yes", "-y", action="store_true", help="Auto-confirm all prompts")
     parser.add_argument("--force", "-f", action="store_true", help="Force rebuild even if already published")
     parser.add_argument("--user", "-u", help="Docker Hub username override")
+    parser.add_argument("--sync-desc", action="store_true", help="Also push docker.md description to Docker Hub (creates repo if missing)")
+    parser.add_argument("--desc-only", action="store_true", help="Only create Docker Hub repo (if missing) and push docker.md description")
     args = parser.parse_args()
 
     if not args.project:
         interactive_wizard()
         return
 
-    _, buildx_prefix = get_docker_cmd()
+    if args.desc_only:
+        buildx_prefix = None
+    else:
+        _, buildx_prefix = get_docker_cmd()
     dockerhub_user = args.user or get_dockerhub_username()
     projects = {p["project_id"]: p for p in discover_projects()}
 
@@ -787,7 +933,11 @@ def main():
         failed = []
         for p in projects.values():
             try:
-                process_project(buildx_prefix, p, dockerhub_user, target_version=args.tag, auto_confirm=args.yes, force=args.force)
+                process_project(
+                    buildx_prefix, p, dockerhub_user,
+                    target_version=args.tag, auto_confirm=args.yes, force=args.force,
+                    sync_desc=args.sync_desc, desc_only=args.desc_only,
+                )
             except Exception as e:
                 log_error(f"Project '{p['project_id']}' failed: {e}")
                 failed.append(p["project_id"])
@@ -795,7 +945,11 @@ def main():
             log_error(f"Completed with failures in: {', '.join(failed)}")
             sys.exit(1)
     elif args.project in projects:
-        process_project(buildx_prefix, projects[args.project], dockerhub_user, target_version=args.tag, auto_confirm=args.yes, force=args.force)
+        process_project(
+            buildx_prefix, projects[args.project], dockerhub_user,
+            target_version=args.tag, auto_confirm=args.yes, force=args.force,
+            sync_desc=args.sync_desc, desc_only=args.desc_only,
+        )
     else:
         log_error(f"Project '{args.project}' not found. Available: {', '.join(projects.keys())}")
         sys.exit(1)
