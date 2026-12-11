@@ -44,6 +44,7 @@ python3 build.py all --desc-only
 | `deer-flow-gateway` | `${DOCKERHUB_USERNAME}/deer-flow-gateway` | [bytedance/deer-flow](https://github.com/bytedance/deer-flow) | [docker.md](images/deer-flow-gateway/docker.md) |
 | `deer-flow-frontend` | `${DOCKERHUB_USERNAME}/deer-flow-frontend` | [bytedance/deer-flow](https://github.com/bytedance/deer-flow) | [docker.md](images/deer-flow-frontend/docker.md) |
 | `deeptutor` | `${DOCKERHUB_USERNAME}/deeptutor` | [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) | [docker.md](images/deeptutor/docker.md) |
+| `nanobot` | `${DOCKERHUB_USERNAME}/nanobot` | [HKUDS/nanobot](https://github.com/HKUDS/nanobot) | [docker.md](images/nanobot/docker.md) |
 
 ## Setup
 
