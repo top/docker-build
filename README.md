@@ -45,6 +45,7 @@ python3 build.py all --desc-only
 | `deer-flow-frontend` | `${DOCKERHUB_USERNAME}/deer-flow-frontend` | [bytedance/deer-flow](https://github.com/bytedance/deer-flow) | [docker.md](images/deer-flow-frontend/docker.md) |
 | `deeptutor` | `${DOCKERHUB_USERNAME}/deeptutor` | [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) | [docker.md](images/deeptutor/docker.md) |
 | `nanobot` | `${DOCKERHUB_USERNAME}/nanobot` | [HKUDS/nanobot](https://github.com/HKUDS/nanobot) | [docker.md](images/nanobot/docker.md) |
+| `deepseek-harness` | `${DOCKERHUB_USERNAME}/deepseek-harness` | [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) | [docker.md](images/deepseek-harness/docker.md) |
 
 ## Setup
 
