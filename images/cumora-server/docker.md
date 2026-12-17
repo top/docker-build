@@ -37,10 +37,15 @@ services:
       PORT: "5181"
       DATABASE_URL: "postgres://cumora:password@postgres-host:5432/cumora"
       REDIS_URL: "redis://redis-host:6379"
-      OPENAI_API_KEY: "${OPENAI_API_KEY}"
-      # Optional tier model overrides (brain vs cerebellum):
-      # OPENAI_MODEL: "gpt-5.5"
-      # OPENAI_MODEL_SUPPORT: "gpt-5.4-mini"
+      AGENT_RUNTIME_SECRET: "${AGENT_RUNTIME_SECRET:?Generate with openssl rand -hex 32}"
+      # Required non-empty at boot (can be a placeholder if using only BYOA VMs or custom gateways below)
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-sk-dummy}"
+      # Optional: route `novita/<model>` agents to your own OpenAI-compatible gateway (e.g. freellmapi / Ollama):
+      # NOVITA_BASE_URL: "http://freellmapi:3001"
+      # NOVITA_API_KEY: "your-key"
+      # Optional: disable background LLM scanner/idle scheduler if OPENAI_API_KEY is a placeholder:
+      # ENABLE_SCANNER: "false"
+      # ENABLE_IDLE: "false"
       # Optional default model pins for BYOA computers (e.g. pi on your Linux VM):
       # CUMORA_DEFAULT_PI_MODEL: ""
 ```
