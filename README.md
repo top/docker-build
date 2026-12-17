@@ -47,6 +47,8 @@ python3 build.py all --desc-only
 | `nanobot` | `${DOCKERHUB_USERNAME}/nanobot` | [HKUDS/nanobot](https://github.com/HKUDS/nanobot) | [docker.md](images/nanobot/docker.md) |
 | `deepseek-harness` | `${DOCKERHUB_USERNAME}/deepseek-harness` | [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) | [docker.md](images/deepseek-harness/docker.md) |
 | `freellmapi` | `${DOCKERHUB_USERNAME}/freellmapi` | [tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi) | [docker.md](images/freellmapi/docker.md) |
+| `paperclip` | `${DOCKERHUB_USERNAME}/paperclip` | [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | [docker.md](images/paperclip/docker.md) |
+| `cumora-server` | `${DOCKERHUB_USERNAME}/cumora-server` | [yetone/cumora](https://github.com/yetone/cumora) | [docker.md](images/cumora-server/docker.md) |
 
 ## Setup
 

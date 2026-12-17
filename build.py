@@ -657,6 +657,8 @@ def hybrid_assemble_build(buildx_prefix, project, git_tag, version, target_repo,
         build_cmd = buildx_prefix + [
             "build",
             "--platform", missing_str,
+            "--build-arg", f"VERSION={version}",
+            "--build-arg", f"GIT_TAG={git_tag}",
             "-t", temp_single_tag,
             "-f", dockerfile_path,
         ]
@@ -702,6 +704,8 @@ def full_fallback_build(buildx_prefix, project, git_tag, version, target_repo):
         build_cmd = buildx_prefix + [
             "build",
             "--platform", platforms_str,
+            "--build-arg", f"VERSION={version}",
+            "--build-arg", f"GIT_TAG={git_tag}",
             "-t", target_v,
             "-t", target_latest,
             "-f", dockerfile_path,

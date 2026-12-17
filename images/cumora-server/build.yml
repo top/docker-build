@@ -1,0 +1,12 @@
+x-upstream: yetone/cumora
+x-ghcr-image: none
+
+services:
+  image:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/cumora-server:${VERSION:-check}
+    build:
+      context: ${UPSTREAM_CONTEXT:?Set absolute UPSTREAM_CONTEXT}
+      dockerfile: server/docker/cumora-server.Dockerfile
+      platforms:
+        - linux/amd64
+        - linux/arm64
