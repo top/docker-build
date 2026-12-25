@@ -48,6 +48,13 @@ services:
       # ENABLE_IDLE: "false"
       # Optional default model pins for BYOA computers (e.g. pi on your Linux VM):
       # CUMORA_DEFAULT_PI_MODEL: ""
+      # OAuth login (GitHub / Google / GitLab) & public domain settings:
+      # Callback URL format: https://your-domain/api/auth/callback/<provider> (e.g. /api/auth/callback/github)
+      # CUMORA_PUBLIC_ORIGIN: "https://mora.ie9.org"
+      # CUMORA_AUTH_DONE_URL: "https://mora.ie9.org/"
+      # CUMORA_AUTH_RETURN_ALLOWLIST: "https://mora.ie9.org/"
+      # GITHUB_CLIENT_ID: ""
+      # GITHUB_CLIENT_SECRET: ""
 ```
 
 When exposing via Cloudflare Tunnel on the same Docker network, point the Public Hostname service URL to:

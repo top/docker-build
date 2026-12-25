@@ -1,0 +1,12 @@
+x-upstream: yetone/alma-releases
+x-ghcr-image: none
+
+services:
+  image:
+    image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/alma-server:${VERSION:-check}
+    build:
+      context: ${UPSTREAM_CONTEXT:?Set absolute UPSTREAM_CONTEXT}
+      dockerfile: Dockerfile
+      platforms:
+        - linux/amd64
+        - linux/arm64

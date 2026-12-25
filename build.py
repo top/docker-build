@@ -899,7 +899,7 @@ def interactive_wizard():
         if choice.isdigit() and 1 <= int(choice) <= len(projects):
             selected_project = projects[int(choice) - 1]
             try:
-                process_project(buildx_prefix, selected_project, dockerhub_user)
+                process_project(buildx_prefix, selected_project, dockerhub_user, force=True)
             except Exception as e:
                 log_error(f"Error: {e}")
 
@@ -916,7 +916,8 @@ def main():
     parser.add_argument("project", nargs="?", help="Project ID under images/ (or 'all')")
     parser.add_argument("--tag", "-t", help="Specific upstream version/tag")
     parser.add_argument("--yes", "-y", action="store_true", help="Auto-confirm all prompts")
-    parser.add_argument("--force", "-f", action="store_true", help="Force rebuild even if already published")
+    parser.add_argument("--force", "-f", action="store_true", help="Force rebuild even if already published (default for single-project runs)")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip build if target tag already exists on Docker Hub")
     parser.add_argument("--user", "-u", help="Docker Hub username override")
     parser.add_argument("--sync-desc", action="store_true", help="Also push docker.md description to Docker Hub (creates repo if missing)")
     parser.add_argument("--desc-only", action="store_true", help="Only create Docker Hub repo (if missing) and push docker.md description")
@@ -949,9 +950,10 @@ def main():
             log_error(f"Completed with failures in: {', '.join(failed)}")
             sys.exit(1)
     elif args.project in projects:
+        single_force = True if args.force else (not args.skip_existing)
         process_project(
             buildx_prefix, projects[args.project], dockerhub_user,
-            target_version=args.tag, auto_confirm=args.yes, force=args.force,
+            target_version=args.tag, auto_confirm=args.yes, force=single_force,
             sync_desc=args.sync_desc, desc_only=args.desc_only,
         )
     else:

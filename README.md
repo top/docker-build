@@ -49,6 +49,8 @@ python3 build.py all --desc-only
 | `freellmapi` | `${DOCKERHUB_USERNAME}/freellmapi` | [tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi) | [docker.md](images/freellmapi/docker.md) |
 | `paperclip` | `${DOCKERHUB_USERNAME}/paperclip` | [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | [docker.md](images/paperclip/docker.md) |
 | `cumora-server` | `${DOCKERHUB_USERNAME}/cumora-server` | [yetone/cumora](https://github.com/yetone/cumora) | [docker.md](images/cumora-server/docker.md) |
+| `alma-server` | `${DOCKERHUB_USERNAME}/alma-server` | [yetone/alma-releases](https://github.com/yetone/alma-releases) | [docker.md](images/alma-server/docker.md) |
+| `alma-relay` | `${DOCKERHUB_USERNAME}/alma-relay` | [yetone/alma-relay](https://github.com/yetone/alma-relay) | [docker.md](images/alma-relay/docker.md) |
 
 ## Setup
 
